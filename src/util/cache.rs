@@ -33,6 +33,12 @@ impl Cache {
         }
     }
 
+    /// The directory this cache writes into — also reused by the ATT&CK
+    /// resolver to store its pre-processed group map.
+    pub fn dir(&self) -> &std::path::Path {
+        &self.dir
+    }
+
     fn path_for(&self, key: &str) -> PathBuf {
         let mut h = DefaultHasher::new();
         key.hash(&mut h);

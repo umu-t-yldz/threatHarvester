@@ -141,7 +141,7 @@ impl ThreatSource for ThreatFox {
                 IndicatorType::Md5,
                 IndicatorType::Sha256,
             ],
-            operations: vec![Operation::Lookup, Operation::Search],
+            operations: vec![Operation::Lookup, Operation::Search, Operation::Feed],
         }
     }
 
@@ -160,5 +160,14 @@ impl ThreatSource for ThreatFox {
             .await?;
         super::warn_if_capped("ThreatFox", obs.len(), cap);
         Ok(obs)
+    }
+
+    async fn feed(&self, days: u32) -> Result<Vec<Observation>> {
+        // `get_iocs` returns every IOC first seen in the last N days; the API
+        // caps the window at 7. Each item carries `malware_printable` + `tags`,
+        // so the resulting observations name the families that are active now.
+        let days = days.clamp(1, 7);
+        debug!("ThreatFox get_iocs: last {days}d");
+        self.query(json!({ "query": "get_iocs", "days": days })).await
     }
 }

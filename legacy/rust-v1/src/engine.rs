@@ -4,7 +4,6 @@ use crate::sources::ThreatSource;
 use anyhow::Result;
 use log::info;
 use futures::future::join_all;
-use std::sync::Arc;
 
 pub struct AliasResolver {
     // Simple map: "Master Name" -> ["Alias1", "Alias2"]

@@ -109,6 +109,25 @@ mod tests {
     }
 
     #[test]
+    fn observations_about_other_values_become_separate_indicators() {
+        // A lookup on `example.com` that also yields observations about
+        // discovered subdomains (crt.sh pivot) must surface those subdomains as
+        // their own indicators — grouping is purely by (value, type), with no
+        // filtering back to the queried value anywhere in the pipeline.
+        let input = vec![
+            obs("example.com", IndicatorType::Domain, "RDAP", 0, &[]),
+            obs("a.example.com", IndicatorType::Domain, "crt.sh", 15, &["ct-subdomain"]),
+            obs("b.example.com", IndicatorType::Domain, "crt.sh", 15, &["ct-subdomain"]),
+        ];
+        let out = aggregate(input, &HashMap::new());
+        assert_eq!(out.len(), 3);
+        let values: Vec<&str> = out.iter().map(|i| i.value.as_str()).collect();
+        assert!(values.contains(&"example.com"));
+        assert!(values.contains(&"a.example.com"));
+        assert!(values.contains(&"b.example.com"));
+    }
+
+    #[test]
     fn unions_relationship_edges_without_duplicates() {
         use crate::model::relationship::{RelationKind, Relationship};
         let edge = Relationship::new("h.com", "http://h.com/mal", RelationKind::Hosts);

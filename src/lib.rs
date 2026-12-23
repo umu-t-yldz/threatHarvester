@@ -12,12 +12,17 @@
 //!   so the engine only calls sources that can answer a given request.
 //! - [`engine`] — orchestration: route a [`Request`] to the right module, fan out
 //!   to capable sources, aggregate observations into scored indicators.
+//! - [`attack`] — MITRE ATT&CK actor→malware resolution: fans an actor collect
+//!   out across the group's malware families.
 //! - [`export`] — JSON / CSV / STIX 2.1 / MISP output adapters.
 //! - [`util`] — caching, rate limiting, and HTTP retry plumbing.
 //! - [`config`] — environment + config-file loading (aliases, keys, source toggles).
+//! - [`keys`] — API-key status + `.env` writer shared by the CLI, TUI, and web.
 
+pub mod attack;
 pub mod config;
 pub mod engine;
+pub mod keys;
 pub mod export;
 pub mod model;
 pub mod modules;
