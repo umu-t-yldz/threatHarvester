@@ -144,4 +144,74 @@ impl Indicator {
         }
         seen
     }
+
+    /// The earliest `first_seen` across observations, if any. ISO-8601-ish
+    /// timestamps sort lexically, so `min` yields the earliest — used to file a
+    /// downloaded sample under its detection month (`YYYY/MM`).
+    pub fn first_seen(&self) -> Option<String> {
+        self.observations
+            .iter()
+            .filter_map(|o| o.first_seen.clone())
+            .filter(|s| !s.trim().is_empty())
+            .min()
+    }
+
+    /// The most recent timestamp across observations — either a `first_seen` or
+    /// `last_seen` — for recency filtering ("seen since …"). Lexically-sortable
+    /// timestamps mean `max` yields the newest sighting; `None` when undated.
+    pub fn last_seen(&self) -> Option<String> {
+        self.observations
+            .iter()
+            .flat_map(|o| [o.first_seen.clone(), o.last_seen.clone()])
+            .flatten()
+            .filter(|s| !s.trim().is_empty())
+            .max()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn first_seen_returns_earliest_nonempty() {
+        let mut a = Observation::new("v", IndicatorType::Sha256, "A", 90);
+        a.first_seen = Some("2025-06-01 10:00:00".to_string());
+        let mut b = Observation::new("v", IndicatorType::Sha256, "B", 80);
+        b.first_seen = Some("2025-03-12 04:00:00".to_string());
+        let c = Observation::new("v", IndicatorType::Sha256, "C", 70); // no date
+        let ind = Indicator {
+            value: "v".into(),
+            indicator_type: IndicatorType::Sha256,
+            confidence: 90,
+            tags: Vec::new(),
+            attack_patterns: Vec::new(),
+            relationships: Vec::new(),
+            observations: vec![a, b, c],
+        };
+        assert_eq!(ind.first_seen().as_deref(), Some("2025-03-12 04:00:00"));
+    }
+
+    #[test]
+    fn last_seen_returns_most_recent_across_first_and_last() {
+        // A sample first seen in 2020 but re-seen in 2026: last_seen must surface
+        // the 2026 sighting (so it files under a recent bucket), even though
+        // first_seen stays 2020.
+        let mut a = Observation::new("v", IndicatorType::Sha256, "A", 90);
+        a.first_seen = Some("2020-02-09 09:51:15".to_string());
+        a.last_seen = Some("2026-07-18 08:13:08".to_string());
+        let mut b = Observation::new("v", IndicatorType::Sha256, "B", 80);
+        b.first_seen = Some("2021-01-01 00:00:00".to_string());
+        let ind = Indicator {
+            value: "v".into(),
+            indicator_type: IndicatorType::Sha256,
+            confidence: 90,
+            tags: Vec::new(),
+            attack_patterns: Vec::new(),
+            relationships: Vec::new(),
+            observations: vec![a, b],
+        };
+        assert_eq!(ind.first_seen().as_deref(), Some("2020-02-09 09:51:15"));
+        assert_eq!(ind.last_seen().as_deref(), Some("2026-07-18 08:13:08"));
+    }
 }

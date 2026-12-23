@@ -13,10 +13,16 @@ use anyhow::Result;
 use async_trait::async_trait;
 
 pub mod abuseipdb;
+pub mod blocklistde;
+pub mod crtsh;
 pub mod greynoise;
+pub mod hashlookup;
+pub mod hybridanalysis;
+pub mod internetdb;
 pub mod malwarebazaar;
 pub mod otx;
 pub mod ransomwhere;
+pub mod rdap;
 pub mod shodan;
 pub mod threatfox;
 pub mod triage;
@@ -72,6 +78,21 @@ pub fn from_config(config: &crate::config::Config) -> Vec<Box<dyn ThreatSource>>
     if toggles.ransomwhere {
         sources.push(Box::new(ransomwhere::Ransomwhere::new()));
     }
+    if toggles.internetdb {
+        sources.push(Box::new(internetdb::InternetDb::new()));
+    }
+    if toggles.hashlookup {
+        sources.push(Box::new(hashlookup::HashLookup::new()));
+    }
+    if toggles.blocklistde {
+        sources.push(Box::new(blocklistde::BlocklistDe::new()));
+    }
+    if toggles.crtsh {
+        sources.push(Box::new(crtsh::CrtSh::new()));
+    }
+    if toggles.rdap {
+        sources.push(Box::new(rdap::Rdap::new()));
+    }
     if toggles.otx {
         match otx::AlienVaultOTX::from_env() {
             Some(otx) => sources.push(Box::new(otx)),
@@ -108,6 +129,12 @@ pub fn from_config(config: &crate::config::Config) -> Vec<Box<dyn ThreatSource>>
             None => log::warn!("Triage disabled: TRIAGE_API_KEY not set."),
         }
     }
+    if toggles.hybridanalysis {
+        match hybridanalysis::HybridAnalysis::from_env() {
+            Some(h) => sources.push(Box::new(h)),
+            None => log::warn!("Hybrid Analysis disabled: HYBRID_ANALYSIS_KEY not set."),
+        }
+    }
     sources
 }
 
@@ -120,6 +147,47 @@ pub enum Operation {
     Search,
     /// Pull a bulk feed.
     Feed,
+    /// Fetch the raw malware sample for a hash.
+    Download,
+}
+
+/// How a source packages the sample bytes it serves — decides the on-disk
+/// extension and how `--extract` unpacks the real binary.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SampleFormat {
+    /// abuse.ch password-protected ZIP (password `infected`). Saved as `.zip`.
+    ZipInfected,
+    /// Single-member gzip stream (Hybrid Analysis). Saved as `.gz`.
+    Gzip,
+    /// A raw, unarchived binary — nothing to extract. Saved as `.bin`.
+    Raw,
+}
+
+impl SampleFormat {
+    /// The file extension to save this format under.
+    pub fn extension(self) -> &'static str {
+        match self {
+            SampleFormat::ZipInfected => "zip",
+            SampleFormat::Gzip => "gz",
+            SampleFormat::Raw => "bin",
+        }
+    }
+
+    /// Whether `--extract` has anything to unpack for this format.
+    pub fn is_archive(self) -> bool {
+        !matches!(self, SampleFormat::Raw)
+    }
+}
+
+/// A downloaded malware sample.
+pub struct Sample {
+    /// The raw bytes as served by the source.
+    pub bytes: Vec<u8>,
+    /// How `bytes` are packaged (archive vs raw), so live malware never lands
+    /// unpacked unless the user explicitly asks to extract it.
+    pub format: SampleFormat,
+    /// Which source served it.
+    pub source: &'static str,
 }
 
 /// What a source can do — matched against a request during routing.
@@ -161,9 +229,24 @@ pub trait ThreatSource: Send + Sync {
         Ok(Vec::new())
     }
 
+    /// Fetch the raw malware sample for a SHA-256, if this source serves files.
+    /// `None` means "this source doesn't have it" (not an error).
+    async fn fetch_sample(&self, _sha256: &str) -> Result<Option<Sample>> {
+        Ok(None)
+    }
+
     /// Collection: gather observations related to a threat entity, honoring
     /// the request's [`Filters`] (result caps, lookback).
     async fn search(&self, _entity: &ThreatEntity, _filters: &Filters) -> Result<Vec<Observation>> {
+        Ok(Vec::new())
+    }
+
+    /// Feed: return the observations this source has seen in the last `days`,
+    /// across every entity — the raw material for "what's active right now"
+    /// ranking (see [`crate::engine`]'s trends). Each observation should carry
+    /// its family label (in `context["malware"]`) and/or `tags` so those names
+    /// can be surfaced. Sources without a recency feed return nothing.
+    async fn feed(&self, _days: u32) -> Result<Vec<Observation>> {
         Ok(Vec::new())
     }
 }

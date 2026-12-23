@@ -35,7 +35,7 @@ confidence scoring and clean STIX 2.1 / MISP export.
 | --- | --- | --- | --- |
 | ThreatFox (abuse.ch) | IOCs | lookup + search | ✅ |
 | URLhaus (abuse.ch) | Malicious URLs | lookup + search | ✅ |
-| MalwareBazaar (abuse.ch) | Malware samples | lookup + search | ✅ |
+| MalwareBazaar (abuse.ch) | Malware samples | lookup + search + **download** | ✅ |
 | AlienVault OTX | Open Threat Exchange | lookup | ✅ |
 | AbuseIPDB | IP reputation | lookup | ✅ |
 | VirusTotal | Multi-engine verdicts | lookup | ✅ |
@@ -63,9 +63,26 @@ confidence scoring and clean STIX 2.1 / MISP export.
       `CommunicatesWith` behaviour edges from detonation network IOCs.
 - [ ] **Future** — MISP integration (when an instance exists); Pulsedive.
 
+## Quick start (Windows)
+
+Launcher scripts wrap the toolchain setup and a one-time release build, so you
+don't retype the environment each time. After the first run (which builds), every
+launch is instant:
+
+```powershell
+.\th.ps1                 # open the interactive TUI (no args = TUI)
+.\th.ps1 serve           # start the web dashboard
+.\th.ps1 enrich 1.2.3.4  # any CLI subcommand, forwarded verbatim
+.\th.ps1 -Build ...      # force a rebuild first (after code changes)
+```
+
+Or just double-click **`tui.cmd`** (terminal UI) or **`serve.cmd`** (web dashboard;
+opens the browser automatically). Both call `th.ps1` under the hood.
+
 ## Build & Run
 
-Requires the [Rust toolchain](https://rustup.rs/) (`cargo`).
+Requires the [Rust toolchain](https://rustup.rs/) (`cargo`). The launcher scripts
+above do this for you; to run `cargo` directly:
 
 ```bash
 cargo build --release
@@ -87,9 +104,57 @@ cargo run -- collect LockBit --kind actor
 # Output formats: json (default) | csv | stix | misp
 cargo run -- enrich 1.2.3.4 --output stix
 
+# Download the raw malware sample for a hash (password-protected zip)
+cargo run -- download <sha256> --dir samples
+cargo run -- download <sha256> --extract          # also unpack the binary
+
+# Collect a family and pull every sample it turns up
+cargo run -- collect AgentTesla --download --samples-dir samples
+
+# Filter results by tag / type / confidence (applied after consensus scoring)
+cargo run -- collect ransomware --type sha256 --min-confidence 80
+cargo run -- collect ransomware --type sha256 --download   # ransomware samples
+
 # List the active sources and their capabilities
 cargo run -- sources
+
+# Interactive terminal UI (query bar, scored results, provenance, export/download)
+cargo run -- tui
+
+# Local web dashboard + REST API (loopback only)
+cargo run -- serve --port 8080
 ```
+
+### Terminal UI
+
+`threatharvester tui` opens an interactive front end over the same engine: type
+`enrich <ioc>` or `collect <name> [--kind k] [--limit n]` in the query bar (or a
+bare value to enrich it), browse the consensus-scored indicators on the left, and
+read full per-source provenance, ATT&CK techniques, and relationship edges on the
+right. Keys: `i` or `/` to search, `j`/`k` to move, `e` to export the current set
+to `th-export.json`, `d` to download the selected SHA-256 sample, `q` to quit.
+
+### Web dashboard
+
+`threatharvester serve` starts a local dashboard + JSON REST API on
+`http://127.0.0.1:8080` (**loopback only** — the server holds API keys and reaches
+live-malware sources, so it is never exposed). The browser UI runs an enrich/collect
+query, lists the consensus-scored indicators, and draws each one's **IOA graph** —
+relationship edges (host→URL, sample→sibling hashes, sample→C2) and ATT&CK
+techniques — as an interactive node-link diagram. The API is read-only; sample
+downloading stays CLI/TUI-only by design.
+
+| Endpoint | Method | Returns |
+| --- | --- | --- |
+| `/` | GET | the dashboard (single page) |
+| `/api/sources` | GET | active sources + capabilities |
+| `/api/enrich` | POST `{"value":"…"}` | consensus-scored indicators |
+| `/api/collect` | GET `?entity=&kind=&limit=` | IOCs for a threat entity |
+
+> **Handling samples safely.** Downloaded files are live malware. They arrive as
+> AES-encrypted zips (password `infected`, the abuse.ch convention) so nothing
+> executes by accident; only `--extract` unpacks the binary, and you should do
+> that only inside an isolated analysis VM. The `samples/` directory is gitignored.
 
 Copy `.env.example` to `.env` and add API keys:
 

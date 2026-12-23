@@ -1,53 +1,52 @@
-# Contributing to IndiFinder
+# Contributing to ThreatHarvester
 
-We follow a structured branching and commit workflow to keep development organized.
+Thank you for your interest in contributing to ThreatHarvester! We welcome contributions from the community to help make this tool better.
+
+## How to Contribute
+
+### Reporting Bugs
+1. Check the [Issue Tracker](https://github.com/yourusername/indiFinder/issues) to see if the bug has already been reported.
+2. If not, create a new issue using the **Bug Report** template.
+3. Provide as much detail as possible, including steps to reproduce, expected behavior, and your environment.
+
+### Requesting Features
+1. Check existing issues to see if the feature has already been requested.
+2. If not, create a new issue using the **Feature Request** template.
+3. Describe the use case and the problem you are trying to solve.
+
+### Submitting Pull Requests
+1. Fork the repository.
+2. Create a new branch for your feature or fix: `git checkout -b feature/my-new-feature` or `git checkout -b fix/issue-number`.
+3. Make your changes. Ensure your code follows the project's coding standards.
+4. Run tests (if applicable) and ensure the project builds: `cargo check` and `cargo test`.
+5. Format your code using `cargo fmt`.
+6. Commit your changes with clear, descriptive messages.
+7. Push your branch to your fork.
+8. Submit a Pull Request to the appropriate branch (see "Branching Strategy" below).
 
 ## Branching Strategy
 
-When working on new changes, always create a **new branch** from the main development branch (`main` or `develop`). Do not commit directly to `main`.
+The project maintains specific branches for different types of contributions. Please ensure you target the correct branch for your Pull Request:
+
+| Branch     | Purpose |
+|------------|---------|
+| **`main`** | The stable branch containing the latest release-ready code. |
+| **`feat`** | Target branch for new features. |
+| **`fix`**  | Target branch for bug fixes. |
+| **`docs`** | Target branch for documentation updates. |
+| **`refactor`** | Target branch for code refactoring that implies no functional changes. |
+| **`test`** | Target branch for adding or updating tests. |
+| **`chore`**| Target branch for maintenance tasks (e.g., dependency updates, build scripts). |
 
 ### Branch Naming Convention
+When creating a new branch, please use the convention: `type/description`.
+- Example: `feat/add-virustotal-source`
+- Example: `fix/resolve-memory-leak`
 
-Use the following prefixes for your branch names:
+## Coding Standards
+- We follow standard Rust coding conventions.
+- Use `rustfmt` to format your code before submitting.
+- Ensure your code allows for `clippy` lints where possible.
 
-- **`feat/`** : For new features or significant additions.  
-  *Example:* `feat/add-triage-integration`, `feat/user-login-system`
-- **`fix/`** : For bug fixes or error corrections.  
-  *Example:* `fix/api-timeout-issue`, `fix/typo-in-readme`
-- **`docs/`** : For documentation updates only.  
-  *Example:* `docs/update-installation-guide`
-- **`refactor/`** : For code restructuring without changing behavior.  
-  *Example:* `refactor/simplify-downloader-logic`
-- **`test/`** : For adding or correcting tests.  
-  *Example:* `test/add-unit-tests-for-api`
-- **`chore/`** : For maintenance tasks, build scripts, or dependency updates.  
-  *Example:* `chore/update-requirements`, `chore/bump-version`
-
-### Workflow Steps
-
-1.  **Pull Latest Changes**: Ensure your local main branch is up to date.
-    ```bash
-    git checkout main
-    git pull origin main
-    ```
-2.  **Create a New Branch**: Use a descriptive name with the correct prefix.
-    ```bash
-    git checkout -b feat/my-new-feature
-    ```
-3.  **Make Changes & Commit**: Write clear commit messages.
-    ```bash
-    git add .
-    git commit -m "feat: implement basic triage api client"
-    ```
-4.  **Push & Pull Request**: Push your branch and open a PR on GitHub.
-    ```bash
-    git push origin feat/my-new-feature
-    ```
-
-## Commit Messages
-
-We encourage using Conventional Commits for clarity:
-
-- `feat: allow users to configure timeouts`
-- `fix: resolve crash when api key is missing`
-- `docs: update contributing guidelines`
+## License
+By contributing, you agree that your contributions will be licensed under the MIT License.

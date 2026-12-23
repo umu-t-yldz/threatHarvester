@@ -15,6 +15,7 @@ pub struct Config {
     pub sources: SourceToggles,
     pub cache: CacheConfig,
     pub ratelimit: RateLimitConfig,
+    pub attack: AttackConfig,
     /// Per-source reliability weights in `0.0..=1.0` (lowercase source name →
     /// weight). A source's weight scales both its own confidence claim and how
     /// much its agreement boosts consensus. Unlisted sources weigh 1.0.
@@ -31,6 +32,7 @@ impl Default for Config {
             sources: SourceToggles::default(),
             cache: CacheConfig::default(),
             ratelimit: RateLimitConfig::default(),
+            attack: AttackConfig::default(),
             weights: HashMap::new(),
             aliases: default_aliases(),
         }
@@ -51,6 +53,12 @@ pub struct SourceToggles {
     pub shodan: bool,
     pub ransomwhere: bool,
     pub triage: bool,
+    pub hybridanalysis: bool,
+    pub internetdb: bool,
+    pub hashlookup: bool,
+    pub blocklistde: bool,
+    pub crtsh: bool,
+    pub rdap: bool,
 }
 
 impl Default for SourceToggles {
@@ -66,6 +74,12 @@ impl Default for SourceToggles {
             shodan: true,
             ransomwhere: true,
             triage: true,
+            hybridanalysis: true,
+            internetdb: true,
+            hashlookup: true,
+            blocklistde: true,
+            crtsh: true,
+            rdap: true,
         }
     }
 }
@@ -85,6 +99,46 @@ impl Default for CacheConfig {
             enabled: true,
             ttl_seconds: 3600,
             dir: ".th-cache".to_string(),
+        }
+    }
+}
+
+/// MITRE ATT&CK actor→malware resolution.
+///
+/// When a `collect <name>` request runs and `<name>` (or an alias, or a G-ID)
+/// matches an ATT&CK group, it's resolved against ATT&CK's intrusion-set →
+/// software relationships to fan the collect out across the group's malware
+/// families — the same trick the hand-curated `Turla` alias entry did, but
+/// derived at runtime from the authoritative dataset. This is kind-independent:
+/// a bare `collect Wizard Spider` works without `-k actor`, while a real
+/// malware-family name matches no group and is left as-is. The 40MB STIX bundle
+/// is fetched once, pre-processed into a compact group→families map, and cached
+/// to `<cache.dir>/attack-groups.json` with its own long TTL (ATT&CK ships
+/// roughly quarterly), independent of the per-response cache toggle.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct AttackConfig {
+    /// Resolve actor collects through ATT&CK. When false, actor collects use
+    /// only the name itself plus any `[aliases]` entry (the prior behavior).
+    pub enabled: bool,
+    /// Source of the enterprise ATT&CK STIX bundle.
+    pub url: String,
+    /// How long the pre-processed group map stays fresh before a re-fetch.
+    pub ttl_seconds: u64,
+    /// Include `tool` software (e.g. Cobalt Strike, Mimikatz) alongside `malware`.
+    /// Off by default: shared post-exploitation tooling pulls in cross-actor
+    /// noise, whereas malware families map to an actor more cleanly.
+    pub include_tools: bool,
+}
+
+impl Default for AttackConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            url: "https://raw.githubusercontent.com/mitre/cti/master/enterprise-attack/enterprise-attack.json"
+                .to_string(),
+            ttl_seconds: 7 * 24 * 3600,
+            include_tools: false,
         }
     }
 }
@@ -124,6 +178,10 @@ fn default_aliases() -> HashMap<String, Vec<String>> {
             "BlackNevas".to_string(),
             vec!["Trigona".to_string(), "BlackNevas".to_string()],
         ),
+        // Actor → malware-family fan-out (e.g. Turla → Uroburos/ComRAT/Kazuar) is
+        // now derived at runtime from MITRE ATT&CK for any `-k actor` collect;
+        // see `crate::attack`. Only add entries here for aliases ATT&CK lacks or
+        // gets wrong — curated terms are unioned with the ATT&CK result.
     ])
 }
 
@@ -166,6 +224,7 @@ mod tests {
         let c = Config::default();
         assert!(c.sources.threatfox && c.sources.abuseipdb && c.sources.malwarebazaar);
         assert!(c.sources.greynoise && c.sources.shodan);
+        assert!(c.sources.blocklistde && c.sources.crtsh && c.sources.rdap);
         assert!(c.aliases.contains_key("Lazarus"));
     }
 
@@ -173,7 +232,10 @@ mod tests {
     fn resolve_aliases_includes_the_name_itself() {
         let c = Config::default();
         assert_eq!(c.resolve_aliases("Unknown"), vec!["Unknown".to_string()]);
-        assert!(c.resolve_aliases("Lazarus").contains(&"Zinc".to_string()));
+        // A curated alias entry fans out while always keeping the name itself.
+        let lazarus = c.resolve_aliases("Lazarus");
+        assert!(lazarus.contains(&"Lazarus".to_string()));
+        assert!(lazarus.contains(&"Zinc".to_string()));
     }
 
     #[test]

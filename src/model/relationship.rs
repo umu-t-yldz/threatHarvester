@@ -18,6 +18,9 @@ pub enum RelationKind {
     Drops,
     /// Host serves a URL/sample.
     Hosts,
+    /// A subdomain belongs to a parent domain (e.g. CT-discovered
+    /// `a.example.com` is a `SubdomainOf` `example.com`).
+    SubdomainOf,
     /// Generic association.
     RelatedTo,
 }

@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ThreatHarvester — What It Does</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Arial, sans-serif; color: #1a2332; margin: 0; font-size: 10.5pt; line-height: 1.5; }
+  h1 { font-size: 24pt; margin: 0 0 2px; color: #0d1b2a; letter-spacing: -0.5px; }
+  .subtitle { color: #5a6b7f; font-size: 11.5pt; margin-bottom: 14px; }
+  h2 { font-size: 14pt; color: #14365c; border-bottom: 2px solid #2a72b5; padding-bottom: 3px; margin: 22px 0 10px; }
+  h3 { font-size: 11.5pt; color: #14365c; margin: 14px 0 6px; }
+  p { margin: 6px 0; }
+  .lead { font-size: 11.5pt; }
+  code, .mono { font-family: Consolas, "Courier New", monospace; font-size: 9.5pt; background: #f0f4f8; padding: 1px 4px; border-radius: 3px; }
+  pre { background: #0d1b2a; color: #d7e3f0; padding: 10px 12px; border-radius: 6px; font-family: Consolas, monospace; font-size: 8.8pt; line-height: 1.45; overflow: hidden; }
+  pre .c { color: #7fd4a3; } pre .k { color: #7ab8e8; } pre .d { color: #8899aa; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 9.5pt; }
+  th { background: #14365c; color: #fff; text-align: left; padding: 5px 8px; font-weight: 600; }
+  td { border: 1px solid #d5dee8; padding: 4px 8px; }
+  tr:nth-child(even) td { background: #f5f8fb; }
+  .badge { display: inline-block; background: #e3efdc; color: #2d5a27; border-radius: 3px; padding: 0 6px; font-size: 8.5pt; font-weight: 600; }
+  .badge.key { background: #fdf0d8; color: #8a6116; }
+  .two-col { display: flex; gap: 16px; }
+  .two-col > div { flex: 1; }
+  .callout { background: #eaf2fa; border-left: 4px solid #2a72b5; padding: 8px 12px; margin: 10px 0; border-radius: 0 6px 6px 0; }
+  .pagebreak { page-break-before: always; }
+  .fig-caption { text-align: center; color: #5a6b7f; font-size: 9pt; margin-top: 4px; }
+  .footer-note { color: #8899aa; font-size: 8.5pt; margin-top: 20px; border-top: 1px solid #d5dee8; padding-top: 6px; }
+  svg { display: block; margin: 10px auto; }
+  svg text { font-family: "Segoe UI", Arial, sans-serif; }
+</style>
+</head>
+<body>
+
+<h1>ThreatHarvester</h1>
+<div class="subtitle">A capability-routed Cyber Threat Intelligence aggregator, written in Rust &nbsp;·&nbsp; github.com/Kaito643/indiScanner</div>
+
+<p class="lead"><b>The problem it solves:</b> when an analyst finds a suspicious artifact — an IP address in firewall logs, a file hash from an alert, a Bitcoin address in a ransom note — answering <i>"is this bad, and what is it part of?"</i> means manually querying half a dozen websites and reconciling their contradicting answers. ThreatHarvester does that in one command: it detects what kind of indicator you gave it, queries only the intelligence sources that can answer for that type, merges their claims into one <b>consensus-scored verdict</b>, and exports the result in machine-readable formats your other security tools understand.</p>
+
+<h2>Two commands, one engine</h2>
+<div class="two-col">
+<div>
+<h3>Enrich — "is this bad?"</h3>
+<pre>$ threatharvester enrich <span class="k">1.2.3.4</span>
+$ threatharvester enrich <span class="k">"evil[.]com"</span>   <span class="d"># defanged ok</span>
+$ threatharvester enrich <span class="k">803385cf…</span>     <span class="d"># any hash</span>
+$ threatharvester enrich <span class="k">1A1zP1eP…</span>     <span class="d"># BTC wallet</span></pre>
+<p>One indicator in → every capable source queried concurrently → one merged, scored answer out.</p>
+</div>
+<div>
+<h3>Collect — "give me everything about X"</h3>
+<pre>$ threatharvester collect <span class="k">LockBit</span> --kind malware
+$ threatharvester collect <span class="k">Lazarus</span> --kind actor
+$ threatharvester collect <span class="k">Emotet</span> --limit 50</pre>
+<p>A threat name in (aliases auto-expanded) → all related IOCs harvested from searchable sources.</p>
+</div>
+</div>
+
+<h2>How a query flows</h2>
+<svg viewBox="0 0 760 330" width="740">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#2a72b5"/>
+    </marker>
+  </defs>
+  <!-- Input -->
+  <rect x="10" y="130" width="120" height="66" rx="8" fill="#0d1b2a"/>
+  <text x="70" y="156" fill="#fff" font-size="12" text-anchor="middle" font-weight="600">Raw IOC</text>
+  <text x="70" y="174" fill="#9fb3c8" font-size="9" text-anchor="middle">"1[.]2[.]3[.]4"</text>
+  <text x="70" y="187" fill="#9fb3c8" font-size="9" text-anchor="middle">hash · email · wallet</text>
+
+  <!-- Modules -->
+  <rect x="170" y="110" width="150" height="106" rx="8" fill="#eaf2fa" stroke="#2a72b5" stroke-width="1.5"/>
+  <text x="245" y="128" fill="#14365c" font-size="11" text-anchor="middle" font-weight="700">IOC-type modules</text>
+  <text x="245" y="145" fill="#33475c" font-size="9.5" text-anchor="middle">network · file · email · crypto</text>
+  <text x="245" y="163" fill="#33475c" font-size="9" text-anchor="middle">detect type · validate checksums</text>
+  <text x="245" y="177" fill="#33475c" font-size="9" text-anchor="middle">refang defanged input</text>
+  <text x="245" y="196" fill="#5a6b7f" font-size="8.5" text-anchor="middle" font-style="italic">"this is an IPv4" / "a SHA-256"</text>
+
+  <!-- Router -->
+  <rect x="360" y="110" width="130" height="106" rx="8" fill="#eaf2fa" stroke="#2a72b5" stroke-width="1.5"/>
+  <text x="425" y="128" fill="#14365c" font-size="11" text-anchor="middle" font-weight="700">Router</text>
+  <text x="425" y="146" fill="#33475c" font-size="9" text-anchor="middle">match request against</text>
+  <text x="425" y="159" fill="#33475c" font-size="9" text-anchor="middle">source capabilities</text>
+  <text x="425" y="177" fill="#33475c" font-size="9" text-anchor="middle">cache · rate-limit</text>
+  <text x="425" y="190" fill="#33475c" font-size="9" text-anchor="middle">retry w/ backoff</text>
+
+  <!-- Sources -->
+  <rect x="530" y="10" width="220" height="306" rx="8" fill="#f5f8fb" stroke="#8fb3d4" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="640" y="30" fill="#14365c" font-size="11" text-anchor="middle" font-weight="700">10 sources, queried concurrently</text>
+  <g font-size="9" fill="#33475c">
+    <rect x="545" y="42"  width="90" height="22" rx="4" fill="#fff" stroke="#b8ccdd"/><text x="590" y="57" text-anchor="middle">ThreatFox</text>
+    <rect x="645" y="42"  width="90" height="22" rx="4" fill="#fff" stroke="#b8ccdd"/><text x="690" y="57" text-anchor="middle">URLhaus</text>
+    <rect x="545" y="70"  width="90" height="22" rx="4" fill="#fff" stroke="#b8ccdd"/><text x="590" y="85" text-anchor="middle">MalwareBazaar</text>
+    <rect x="645" y="70"  width="90" height="22" rx="4" fill="#fff" stroke="#b8ccdd"/><text x="690" y="85" text-anchor="middle">AlienVault OTX</text>
+    <rect x="545" y="98"  width="90" height="22" rx="4" fill="#fff" stroke="#b8ccdd"/><text x="590" y="113" text-anchor="middle">VirusTotal</text>
+    <rect x="645" y="98"  width="90" height="22" rx="4" fill="#fff" stroke="#b8ccdd"/><text x="690" y="113" text-anchor="middle">AbuseIPDB</text>
+    <rect x="545" y="126" width="90" height="22" rx="4" fill="#fff" stroke="#b8ccdd"/><text x="590" y="141" text-anchor="middle">GreyNoise</text>
+    <rect x="645" y="126" width="90" height="22" rx="4" fill="#fff" stroke="#b8ccdd"/><text x="690" y="141" text-anchor="middle">Shodan</text>
+    <rect x="545" y="154" width="90" height="22" rx="4" fill="#fff" stroke="#b8ccdd"/><text x="590" y="169" text-anchor="middle">Ransomwhere</text>
+    <rect x="645" y="154" width="90" height="22" rx="4" fill="#fff" stroke="#b8ccdd"/><text x="690" y="169" text-anchor="middle">Triage sandbox</text>
+  </g>
+  <text x="640" y="200" fill="#5a6b7f" font-size="8.5" text-anchor="middle" font-style="italic">each declares a capability:</text>
+  <text x="640" y="213" fill="#5a6b7f" font-size="8.5" text-anchor="middle" font-style="italic">"I answer lookups for IPs and domains"</text>
+  <text x="640" y="230" fill="#5a6b7f" font-size="8.5" text-anchor="middle" font-style="italic">only capable sources get called —</text>
+  <text x="640" y="243" fill="#5a6b7f" font-size="8.5" text-anchor="middle" font-style="italic">a BTC address never hits Shodan</text>
+  <text x="640" y="268" fill="#33475c" font-size="9" text-anchor="middle">every raw claim = an <tspan font-weight="700">Observation</tspan></text>
+  <text x="640" y="282" fill="#33475c" font-size="9" text-anchor="middle">(value, source, confidence, tags,</text>
+  <text x="640" y="295" fill="#33475c" font-size="9" text-anchor="middle">context, edges, TTPs)</text>
+
+  <!-- Arrows -->
+  <line x1="130" y1="163" x2="166" y2="163" stroke="#2a72b5" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="320" y1="163" x2="356" y2="163" stroke="#2a72b5" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="490" y1="150" x2="526" y2="110" stroke="#2a72b5" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="490" y1="163" x2="526" y2="163" stroke="#2a72b5" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="490" y1="176" x2="526" y2="216" stroke="#2a72b5" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- Aggregator below -->
+  <rect x="170" y="248" width="320" height="68" rx="8" fill="#e3efdc" stroke="#5a8f4e" stroke-width="1.5"/>
+  <text x="330" y="268" fill="#2d5a27" font-size="11" text-anchor="middle" font-weight="700">Aggregator</text>
+  <text x="330" y="285" fill="#2d5a27" font-size="9" text-anchor="middle">dedupe by (value, type) · consensus score · union tags,</text>
+  <text x="330" y="298" fill="#2d5a27" font-size="9" text-anchor="middle">graph edges &amp; ATT&amp;CK techniques → one Indicator per value</text>
+  <line x1="530" y1="290" x2="494" y2="290" stroke="#5a8f4e" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- Export -->
+  <rect x="10" y="248" width="120" height="68" rx="8" fill="#0d1b2a"/>
+  <text x="70" y="272" fill="#fff" font-size="11" text-anchor="middle" font-weight="600">Export</text>
+  <text x="70" y="290" fill="#9fb3c8" font-size="9" text-anchor="middle">JSON · CSV</text>
+  <text x="70" y="303" fill="#9fb3c8" font-size="9" text-anchor="middle">STIX 2.1 · MISP</text>
+  <line x1="166" y1="282" x2="134" y2="282" stroke="#5a8f4e" stroke-width="2" marker-end="url(#arr)"/>
+</svg>
+<div class="fig-caption">Figure 1 — one enrichment request, end to end. Every hop is cached, rate-limited per source, and retried on transient failures.</div>
+
+<div class="pagebreak"></div>
+
+<h2>Consensus scoring — why one score you can trust</h2>
+<p>Each source's claim is kept as a separate <b>Observation</b> with full provenance, then merged. The consensus score starts at the strongest single claim; every <i>additional agreeing source</i> closes half the remaining gap to 100 — so agreement raises confidence with diminishing returns, and one lone low-confidence claim stays low. Per-source <b>reliability weights</b> (config) scale both a source's own claim and its boost.</p>
+<table>
+  <tr><th>Agreeing sources (each claiming 60)</th><th>1</th><th>2</th><th>3</th><th>4</th></tr>
+  <tr><td>Consensus score</td><td>60</td><td>80</td><td>90</td><td>95</td></tr>
+</table>
+<div class="callout"><b>The clean-verdict rule:</b> a source that merely <i>knows</i> a value exists ("VirusTotal has seen this file, 0 engines flag it") emits <b>no observation at all</b>. Only actual badness signals count, so context sources can never inflate the score of a harmless artifact.</div>
+
+<h2>What each source contributes</h2>
+<table>
+  <tr><th>Source</th><th>Answers for</th><th>Contribution</th><th>Access</th></tr>
+  <tr><td>ThreatFox (abuse.ch)</td><td class="mono">ip, domain, url, hash</td><td>curated IOC database, malware attribution</td><td><span class="badge key">key</span></td></tr>
+  <tr><td>URLhaus (abuse.ch)</td><td class="mono">url, domain, ip</td><td>malicious URL listings + host→URL graph edges</td><td><span class="badge key">key</span></td></tr>
+  <tr><td>MalwareBazaar (abuse.ch)</td><td class="mono">md5, sha1, sha256</td><td>malware sample metadata + sibling-hash edges</td><td><span class="badge key">key</span></td></tr>
+  <tr><td>AlienVault OTX</td><td class="mono">ip, domain, url, hash</td><td>community pulse reports, rich tagging</td><td><span class="badge key">key</span></td></tr>
+  <tr><td>VirusTotal v3</td><td class="mono">ip, domain, url, hash</td><td>multi-engine verdicts (e.g. "66/68 engines")</td><td><span class="badge key">key</span></td></tr>
+  <tr><td>AbuseIPDB</td><td class="mono">ipv4, ipv6</td><td>crowd-reported IP abuse score</td><td><span class="badge key">key</span></td></tr>
+  <tr><td>GreyNoise</td><td class="mono">ipv4, ipv6</td><td>separates mass-scanners from targeted attackers</td><td><span class="badge key">key</span></td></tr>
+  <tr><td>Shodan</td><td class="mono">ipv4, ipv6</td><td>exposure context: open ports, CVEs, compromise tags</td><td><span class="badge key">key</span></td></tr>
+  <tr><td>Ransomwhere</td><td class="mono">btc</td><td>~11k validated ransomware payment addresses</td><td><span class="badge">open</span></td></tr>
+  <tr><td>Triage (tria.ge)</td><td class="mono">hashes</td><td>sandbox detonation: behaviour, TTPs, C2 endpoints</td><td><span class="badge key">key</span></td></tr>
+</table>
+<p>Missing a key? That source logs one warning and is skipped — the tool degrades gracefully, never breaks. <code>threatharvester sources</code> prints this table live.</p>
+
+<h2>Beyond IOCs: the IOA layer</h2>
+<p>A hash tells you <i>what</i> a file is; behaviour tells you <i>what it does</i>. ThreatHarvester's newest layer captures both dimensions of <b>Indicators of Attack</b>:</p>
+<ul>
+  <li><b>MITRE ATT&amp;CK techniques</b> — attached two ways: the Triage sandbox asserts them directly from detonation signatures, and a curated keyword table derives them from source tags (<code>bruteforce</code> → T1110, <code>powershell</code> → T1059.001, ...).</li>
+  <li><b>A relationship graph</b> — sources attach factual edges to what they report, and the aggregator unions them onto each indicator.</li>
+</ul>
+
+<svg viewBox="0 0 760 240" width="740">
+  <defs>
+    <marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#8a5a2d"/>
+    </marker>
+  </defs>
+  <!-- central sample -->
+  <rect x="290" y="95" width="180" height="52" rx="8" fill="#0d1b2a"/>
+  <text x="380" y="116" fill="#fff" font-size="10.5" text-anchor="middle" font-weight="700">sample 54942b5b…</text>
+  <text x="380" y="132" fill="#9fb3c8" font-size="8.5" text-anchor="middle">SHA-256 · Triage score 10/10</text>
+
+  <!-- siblings left -->
+  <rect x="40" y="40" width="150" height="34" rx="6" fill="#f5f8fb" stroke="#b8ccdd"/>
+  <text x="115" y="61" fill="#33475c" font-size="9" text-anchor="middle">MD5 c25f1cf5…</text>
+  <rect x="40" y="168" width="150" height="34" rx="6" fill="#f5f8fb" stroke="#b8ccdd"/>
+  <text x="115" y="189" fill="#33475c" font-size="9" text-anchor="middle">SHA-1 5143c2be…</text>
+  <line x1="290" y1="105" x2="194" y2="66" stroke="#8a5a2d" stroke-width="1.6" marker-end="url(#arr2)"/>
+  <text x="235" y="76" fill="#8a5a2d" font-size="8.5" text-anchor="middle" font-style="italic">RelatedTo</text>
+  <line x1="290" y1="137" x2="194" y2="178" stroke="#8a5a2d" stroke-width="1.6" marker-end="url(#arr2)"/>
+  <text x="235" y="170" fill="#8a5a2d" font-size="8.5" text-anchor="middle" font-style="italic">RelatedTo</text>
+
+  <!-- network right -->
+  <rect x="565" y="20" width="180" height="34" rx="6" fill="#fdecec" stroke="#c98a8a"/>
+  <text x="655" y="41" fill="#7a3030" font-size="9" text-anchor="middle">powertoolsforyou.com</text>
+  <rect x="565" y="103" width="180" height="34" rx="6" fill="#fdecec" stroke="#c98a8a"/>
+  <text x="655" y="124" fill="#7a3030" font-size="9" text-anchor="middle">142.250.151.94</text>
+  <rect x="565" y="186" width="180" height="34" rx="6" fill="#fdecec" stroke="#c98a8a"/>
+  <text x="655" y="207" fill="#7a3030" font-size="9" text-anchor="middle">http://c.pki.goog/r/r1.crl</text>
+  <line x1="470" y1="105" x2="561" y2="42" stroke="#8a5a2d" stroke-width="1.6" marker-end="url(#arr2)"/>
+  <line x1="470" y1="121" x2="561" y2="120" stroke="#8a5a2d" stroke-width="1.6" marker-end="url(#arr2)"/>
+  <line x1="470" y1="137" x2="561" y2="198" stroke="#8a5a2d" stroke-width="1.6" marker-end="url(#arr2)"/>
+  <text x="515" y="98" fill="#8a5a2d" font-size="8.5" text-anchor="middle" font-style="italic">CommunicatesWith</text>
+
+  <!-- TTPs below -->
+  <g font-size="8.5">
+    <rect x="235" y="185" width="70" height="20" rx="10" fill="#eaf2fa" stroke="#2a72b5"/><text x="270" y="199" fill="#14365c" text-anchor="middle">T1012</text>
+    <rect x="313" y="185" width="70" height="20" rx="10" fill="#eaf2fa" stroke="#2a72b5"/><text x="348" y="199" fill="#14365c" text-anchor="middle">T1082</text>
+    <rect x="391" y="185" width="80" height="20" rx="10" fill="#eaf2fa" stroke="#2a72b5"/><text x="431" y="199" fill="#14365c" text-anchor="middle">T1542.003</text>
+  </g>
+  <line x1="380" y1="147" x2="350" y2="182" stroke="#2a72b5" stroke-width="1.4"/>
+  <text x="380" y="228" fill="#5a6b7f" font-size="8.5" text-anchor="middle" font-style="italic">ATT&amp;CK techniques asserted by sandbox detonation signatures</text>
+</svg>
+<div class="fig-caption">Figure 2 — real output: one enriched sample becomes a small graph. Analysts pivot along the edges; SIEMs ingest the technique IDs.</div>
+
+<div class="pagebreak"></div>
+
+<h2>A real run, annotated</h2>
+<pre>$ threatharvester enrich <span class="k">1.0.164.165</span>
+<span class="d">[router] Classified '1.0.164.165' as IPv4 → 7 capable sources queried concurrently</span>
+{
+  "value": "1.0.164.165",
+  "confidence": <span class="c">100</span>,                        <span class="d">← consensus of 4 independent sources</span>
+  "attack_patterns": [
+    { "technique_id": "<span class="c">T1595</span>", "name": "Active Scanning" },
+    { "technique_id": "<span class="c">T1110</span>", "name": "Brute Force" }
+  ],
+  "observations": [
+    { "source": "AlienVault OTX",  "confidence": 100, "context": { "otx_pulse_count": "11" } },
+    { "source": "AbuseIPDB",       "confidence": 100, "context": { "total_reports": "253", "country": "TH" } },
+    { "source": "VirusTotal",      "confidence": 100, "context": { "detections": "12/91" } },
+    { "source": "GreyNoise",       "confidence": 75,  "context": { "classification": "malicious" },
+      "tags": ["internet-scanner"] }
+  ]
+}</pre>
+<p>Four sources independently confirm this Thai IP is an active SSH bruteforcer; the tags alone were enough for the IOA layer to attach the two ATT&amp;CK techniques. The same result exports as STIX 2.1 (for a TIP), a MISP event (for a sharing community), or CSV (for a spreadsheet or blocklist pipeline).</p>
+
+<h2>Engineering underneath</h2>
+<div class="two-col">
+<div>
+<ul>
+  <li><b>Rust</b>, async (tokio) — all sources queried concurrently; a slow source never blocks the rest.</li>
+  <li><b>Type detection with real validation</b> — BTC addresses are Base58Check/bech32 checksum-verified, not regex-guessed; defanged input (<code>1[.]2[.]3[.]4</code>, <code>hxxp://</code>) is normalized automatically.</li>
+  <li><b>Disk cache</b> (1h TTL) — repeated queries never re-hit rate-limited APIs.</li>
+</ul>
+</div>
+<div>
+<ul>
+  <li><b>Per-source rate limits</b> — e.g. VirusTotal's free tier (4 req/min) is paced automatically.</li>
+  <li><b>Retry with backoff</b> on transient failures (5xx, timeouts); 30s cap per request.</li>
+  <li><b>No silent truncation</b> — result caps are configurable (<code>--limit</code>) and always warn when hit.</li>
+  <li><b>61 unit tests</b>, clippy-clean, every source live-verified against its real API.</li>
+</ul>
+</div>
+</div>
+
+<h2>Status &amp; road ahead</h2>
+<table>
+  <tr><th>Done (v2, July 2026)</th><th>Next</th></tr>
+  <tr>
+    <td>Capability-routed engine · 4 IOC-type modules (network, file, email, crypto) · 10 live sources · consensus scoring with reliability weights · IOA layer (ATT&amp;CK + relationship graph) · sandbox behaviour via Triage · JSON/CSV/STIX 2.1/MISP export</td>
+    <td>MISP integration (bi-directional, when an instance is available) · Pulsedive · richer graph exports</td>
+  </tr>
+</table>
+
+<div class="footer-note">ThreatHarvester v0.2 · repo: github.com/Kaito643/indiScanner (branch <span class="mono">main</span>) · For educational and research purposes; artifacts referenced may be live malware and must be handled in isolated environments. Document generated 2026-07-16.</div>
+
+</body>
+</html>
